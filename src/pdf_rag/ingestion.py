@@ -2,37 +2,51 @@
 
 import re
 from pathlib import Path
+from typing import BinaryIO
 
-import nltk
-from nltk.tokenize import sent_tokenize, word_tokenize
 from pypdf import PdfReader
 
+from pdf_rag import config
 
-def read_pages(pdf_path: Path) -> list[str]:
+
+def read_pages(pdf: Path | BinaryIO) -> list[str]:
     """Return the raw text of each page."""
-    return [page.extract_text() for page in PdfReader(pdf_path).pages]
+    return [page.extract_text() for page in PdfReader(pdf).pages]
 
 
-def clean_text(text: str) -> str:
-    """Drop punctuation other than full stops and normalise whitespace."""
-    words = (re.sub(r"[^\w\s.]", "", word) for word in word_tokenize(text))
-    return " ".join(word for word in words if word)
+def to_sentences(text: str) -> list[str]:
+    """Tidy up whitespace and split text into sentences."""
+    text = " ".join(text.split())
+    return re.split(r"(?<=[.!?])\s+", text) if text else []
 
 
-def chunk_pages(pages: list[str]) -> list[dict]:
-    """Make one chunk per page, skipping pages without text."""
-    # TODO: split long pages into smaller, token-based chunks.
-    chunks = []
-    for page_number, page in enumerate(pages, start=1):
-        sentences = sent_tokenize(clean_text(page))
-        if sentences:
-            chunks.append({"sentences": sentences, "page_number": page_number})
-    return chunks
+def group_sentences(sentences: list[str], max_words: int) -> list[list[str]]:
+    """Group sentences so that no group has more than max_words words."""
+    groups, current, count = [], [], 0
+    for sentence in sentences:
+        words = sentence.split()
+        # Tables and lists can produce one huge "sentence", so cut those up too.
+        for start in range(0, len(words), max_words):
+            piece = words[start : start + max_words]
+            if current and count + len(piece) > max_words:
+                groups.append(current)
+                current, count = [], 0
+            current.append(" ".join(piece))
+            count += len(piece)
+    if current:
+        groups.append(current)
+    return groups
 
 
-def load_chunks(pdf_path: Path) -> list[dict]:
-    """Read, clean and chunk a PDF."""
-    # NLTK 3.9+ uses "punkt_tab"; older versions use "punkt".
-    nltk.download("punkt", quiet=True)
-    nltk.download("punkt_tab", quiet=True)
-    return chunk_pages(read_pages(pdf_path))
+def chunk_pages(pages: list[str], max_words: int = config.CHUNK_WORDS) -> list[dict]:
+    """Split pages into chunks that never cross a page, skipping empty pages."""
+    return [
+        {"sentences": group, "page_number": page_number}
+        for page_number, page in enumerate(pages, start=1)
+        for group in group_sentences(to_sentences(page), max_words)
+    ]
+
+
+def load_chunks(pdf: Path | BinaryIO) -> list[dict]:
+    """Read, clean and chunk a PDF, given as a path or an open file."""
+    return chunk_pages(read_pages(pdf))

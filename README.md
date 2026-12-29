@@ -6,7 +6,7 @@ Ask questions about a PDF, entirely offline. A small **local-first Retrieval-Aug
 
 ```
 data/raw/*.pdf
-   │  ingestion.py    read, clean and chunk the PDF (one chunk per page)
+   │  ingestion.py    read, clean and chunk the PDF (up to 300 words each)
    │  embeddings.py   embed each chunk with nomic-embed-text
    │  indexing.py     store the vectors in FAISS
    ▼
@@ -50,7 +50,7 @@ ollama pull nomic-embed-text
 ollama pull smollm
 ```
 
-Start the web frontend:
+Start the web frontend, then upload a PDF in the sidebar or ask about the included one:
 
 ```bash
 uv run streamlit run app/streamlit_app.py
@@ -62,7 +62,9 @@ Or ask from the command line:
 uv run pdf-rag ask "Who are the Eloi?"
 ```
 
-An index for *The Time Machine* is included. To use another PDF, build a new one (this replaces the existing index):
+Uploaded PDFs are only kept in memory for that browser session.
+
+An index for *The Time Machine* is included. To change the PDF that the command line uses and the web frontend starts with, build a new one (this replaces the existing index):
 
 ```bash
 uv run pdf-rag index path/to/document.pdf
@@ -77,9 +79,10 @@ Set these environment variables to override the defaults in `config.py`:
 | `PDF_RAG_DATA_DIR` | `data/` |
 | `PDF_RAG_EMBED_MODEL` | `nomic-embed-text:latest` |
 | `PDF_RAG_CHAT_MODEL` | `smollm:latest` |
+| `PDF_RAG_CHUNK_WORDS` | `300` |
 | `PDF_RAG_TOP_K` | `2` |
 
-Rebuild the index after changing the embedding model.
+Rebuild the index after changing the embedding model or chunk size.
 
 ## Development
 

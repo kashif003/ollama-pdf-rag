@@ -1,23 +1,25 @@
-import pytest
-
-pytest.importorskip("nltk")
-
 from pdf_rag import ingestion
 
 
-@pytest.fixture(autouse=True)
-def simple_tokenizers(monkeypatch):
-    """Avoid downloading NLTK data during tests."""
-    monkeypatch.setattr(ingestion, "word_tokenize", str.split)
-    monkeypatch.setattr(ingestion, "sent_tokenize", lambda text: [text] if text else [])
-
-
-def test_clean_text_keeps_words_and_full_stops():
-    assert ingestion.clean_text("Hello,  world! -- Done.") == "Hello world Done."
+def test_to_sentences_tidies_whitespace_and_keeps_punctuation():
+    assert ingestion.to_sentences("Costs rose  3.5%\nin 2019-2020. Why?  Nobody knows.") == [
+        "Costs rose 3.5% in 2019-2020.",
+        "Why?",
+        "Nobody knows.",
+    ]
 
 
 def test_empty_pages_are_skipped_but_numbering_is_kept():
-    assert ingestion.chunk_pages(["One.", "", "Three."]) == [
+    assert ingestion.chunk_pages(["One.", " \n", "Three."]) == [
         {"sentences": ["One."], "page_number": 1},
         {"sentences": ["Three."], "page_number": 3},
+    ]
+
+
+def test_long_pages_are_split_without_losing_words():
+    sentences = ["a b c", "d e", "f g h i j k"]
+    assert ingestion.group_sentences(sentences, max_words=5) == [
+        ["a b c", "d e"],
+        ["f g h i j"],
+        ["k"],
     ]

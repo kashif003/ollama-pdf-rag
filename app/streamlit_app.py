@@ -3,6 +3,7 @@ import ollama
 import streamlit as st
 from pypdf.errors import DependencyError, PyPdfError
 
+from pdf_rag import library
 from pdf_rag.config import CHAT_MODEL, EMBED_MODEL
 from pdf_rag.generation import stream_answer
 from pdf_rag.indexing import create_index, load_index
@@ -11,7 +12,11 @@ from pdf_rag.retrieval import retrieve
 st.set_page_config(page_title="PDF Q&A", page_icon="📄")
 st.title("📄 Ask the PDF")
 
-get_default_index = st.cache_resource(load_index)
+UPLOAD = "upload"
+INCLUDED = "included"
+
+get_included_index = st.cache_resource(load_index)
+get_saved_index = st.cache_resource(library.load_document)
 
 
 def show_ollama_error(error):
@@ -33,42 +38,119 @@ def show_sources(sources):
             st.text(" ".join(chunk["sentences"]))
 
 
-def get_uploaded_index(upload):
-    """Index an uploaded PDF once and keep it for this browser session."""
-    if st.session_state.get("indexed_file") != upload.file_id:
-        with st.spinner(f"Reading {upload.name}... Large PDFs can take a while."):
-            st.session_state.uploaded_index = create_index(upload)
-        st.session_state.indexed_file = upload.file_id
-    return st.session_state.uploaded_index
+def describe_choice(choice):
+    if choice == UPLOAD:
+        return "Upload a new PDF"
+    if choice == INCLUDED:
+        return "Included document"
+    details = saved_documents[choice]
+    return f"{details['name']} ({details['saved_at'][:10]})"
 
+
+def show_progress(fraction):
+    """Draw the embedding progress in the sidebar, with the percentage beside it."""
+    with progress_area.container():
+        st.write("Embedding PDF")
+        bar_column, percent_column = st.columns([3, 1], vertical_alignment="center")
+        bar_column.progress(fraction)
+        percent_column.write(f"{fraction:.0%}")
+
+
+def get_uploaded_document(upload):
+    """Embed an uploaded PDF once, or reuse its saved embeddings."""
+    key = library.document_key(upload.getvalue())
+    if library.is_saved(key):
+        return key, *get_saved_index(key)
+    if st.session_state.get("uploaded_key") != key:
+        with st.spinner(f"Reading {upload.name}... Large PDFs can take a while."):
+            st.session_state.uploaded_index = create_index(upload, show_progress)
+        progress_area.empty()
+        st.session_state.uploaded_key = key
+    return key, *st.session_state.uploaded_index
+
+
+def save_upload(key, name, index, chunks):
+    library.save_document(key, name, index, chunks)
+    st.session_state.choice = key
+    st.toast(f"Saved {name}. Pick it from the Document list next time.")
+
+
+def skip_saving(file_id):
+    st.session_state.skipped_file = file_id
+
+
+def delete_saved(key):
+    library.delete_document(key)
+    get_saved_index.clear(key)
+    st.session_state.choice = UPLOAD
+
+
+saved_documents = library.list_documents()
 
 with st.sidebar:
-    upload = st.file_uploader("Upload a PDF", type="pdf")
+    choice = st.selectbox(
+        "Document",
+        [UPLOAD, *saved_documents, INCLUDED],
+        format_func=describe_choice,
+        key="choice",
+    )
+    upload = st.file_uploader("Upload a PDF", type="pdf") if choice == UPLOAD else None
+    progress_area = st.empty()
+    if choice in saved_documents:
+        with st.popover("Delete saved embeddings"):
+            st.write(f"Delete the saved embeddings for {saved_documents[choice]['name']}?")
+            st.button("Delete", on_click=delete_saved, args=(choice,))
     st.write(f"Chat model: `{CHAT_MODEL}`")
     st.write(f"Embedding model: `{EMBED_MODEL}`")
     clear_chat = st.button("Clear chat")
 
-# Start a new chat when the document changes, so answers never mix documents.
-document_id = upload.file_id if upload else None
-if (
-    clear_chat
-    or "messages" not in st.session_state
-    or st.session_state.document_id != document_id
-):
-    st.session_state.messages = []
-    st.session_state.document_id = document_id
-
-document_name = f"**{upload.name}**" if upload else "the included document"
-st.caption(f"Answering from {document_name}. Everything runs locally with Ollama.")
+if choice == UPLOAD and not upload:
+    st.info("Upload a PDF in the sidebar, or choose a document from the list there.")
+    st.stop()
 
 try:
-    index, chunks = get_uploaded_index(upload) if upload else get_default_index()
+    if choice == INCLUDED:
+        document_id, document_name = INCLUDED, "the included document"
+        index, chunks = get_included_index()
+    elif choice == UPLOAD:
+        document_name = f"**{upload.name}**"
+        document_id, index, chunks = get_uploaded_document(upload)
+    else:
+        document_id, document_name = choice, f"**{saved_documents[choice]['name']}**"
+        index, chunks = get_saved_index(choice)
 except (ConnectionError, ollama.ResponseError) as e:
     show_ollama_error(e)
     st.stop()
 except (PyPdfError, DependencyError, ValueError) as e:
     st.error(f"Can't read this PDF: {e}")
     st.stop()
+
+st.caption(f"Answering from {document_name}. Everything runs locally with Ollama.")
+
+# Start a new chat when the document changes, so answers never mix documents.
+if clear_chat or st.session_state.get("document_id") != document_id:
+    st.session_state.messages = []
+    st.session_state.document_id = document_id
+
+if upload and library.is_saved(document_id):
+    st.success("This PDF was already saved, so its saved embeddings are being used.")
+elif upload and st.session_state.get("skipped_file") != upload.file_id:
+    with st.container(border=True):
+        st.write(
+            f"**Save the embeddings for {upload.name} on this computer?** "
+            "Next time you can use it without uploading or embedding it again."
+        )
+        save_column, skip_column = st.columns(2)
+        save_column.button(
+            "Save embeddings",
+            type="primary",
+            width="stretch",
+            on_click=save_upload,
+            args=(document_id, upload.name, index, chunks),
+        )
+        skip_column.button(
+            "Not now", width="stretch", on_click=skip_saving, args=(upload.file_id,)
+        )
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):

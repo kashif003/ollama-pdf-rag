@@ -25,12 +25,14 @@ Answer with source pages (command line or Streamlit)
 │   └── streamlit_app.py     # Web frontend
 ├── data/
 │   ├── raw/                 # Source PDFs
-│   └── index/               # Generated FAISS index and chunk metadata
+│   ├── index/               # Generated FAISS index and chunk metadata
+│   └── library/             # Embeddings saved from the web frontend (not in Git)
 ├── src/pdf_rag/
 │   ├── config.py            # Paths, model names and settings
 │   ├── ingestion.py         # PDF → chunks
 │   ├── embeddings.py        # Text → vectors
 │   ├── indexing.py          # Build, save and load the index
+│   ├── library.py           # Save and reuse embedded PDFs
 │   ├── retrieval.py         # Question → relevant chunks
 │   ├── prompts.py           # Prompt text
 │   ├── generation.py        # Chunks → answer
@@ -50,7 +52,7 @@ ollama pull nomic-embed-text
 ollama pull smollm
 ```
 
-Start the web frontend, then upload a PDF in the sidebar or ask about the included one:
+Start the web frontend, then upload a PDF in the sidebar or choose the included one:
 
 ```bash
 uv run streamlit run app/streamlit_app.py
@@ -62,9 +64,9 @@ Or ask from the command line:
 uv run pdf-rag ask "Who are the Eloi?"
 ```
 
-Uploaded PDFs are only kept in memory for that browser session.
+After an upload, the app offers to save its embeddings in `data/library/`. Saved PDFs appear in the sidebar's **Document** list, so you can use them again without uploading or embedding them. Only the extracted text and embeddings are saved, not the PDF file.
 
-An index for *The Time Machine* is included. To change the PDF that the command line uses and the web frontend starts with, build a new one (this replaces the existing index):
+An index for *The Time Machine* is included. To change the PDF that the command line and the web frontend's included document use, build a new one (this replaces the existing index):
 
 ```bash
 uv run pdf-rag index path/to/document.pdf

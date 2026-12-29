@@ -9,6 +9,7 @@ DATA_DIR = Path(os.getenv("PDF_RAG_DATA_DIR", PROJECT_ROOT / "data"))
 INDEX_DIR = DATA_DIR / "index"
 INDEX_PATH = INDEX_DIR / "chunks.index"
 METADATA_PATH = INDEX_DIR / "chunk_metadata.pkl"
+LIBRARY_DIR = DATA_DIR / "library"
 DEFAULT_PDF = DATA_DIR / "raw" / "time_machine.pdf"
 
 EMBED_MODEL = os.getenv("PDF_RAG_EMBED_MODEL", "nomic-embed-text:latest")

@@ -1,23 +1,42 @@
 """Build, save and load the FAISS index and its chunk metadata."""
 
 import pickle
+from collections.abc import Callable
 from pathlib import Path
 from typing import BinaryIO
 
 import faiss
+import numpy as np
 
 from pdf_rag import config
 from pdf_rag.embeddings import embed_documents
 from pdf_rag.ingestion import load_chunks
 
+# Chunks embedded per request. Small enough for progress to update often.
+BATCH_SIZE = 8
 
-def create_index(pdf: Path | BinaryIO):
-    """Index a PDF in memory. Return the FAISS index and its list of chunks."""
+
+def create_index(
+    pdf: Path | BinaryIO, on_progress: Callable[[float], None] | None = None
+):
+    """Index a PDF in memory. Return the FAISS index and its list of chunks.
+
+    on_progress is called with the fraction embedded so far, from 0 to 1.
+    """
     chunks = load_chunks(pdf)
     if not chunks:
         raise ValueError("No text found in this PDF. It may be a scan.")
 
-    vectors = embed_documents([" ".join(chunk["sentences"]) for chunk in chunks])
+    texts = [" ".join(chunk["sentences"]) for chunk in chunks]
+    batches = []
+    for start in range(0, len(texts), BATCH_SIZE):
+        if on_progress:
+            on_progress(start / len(texts))
+        batches.append(embed_documents(texts[start : start + BATCH_SIZE]))
+    if on_progress:
+        on_progress(1.0)
+
+    vectors = np.concatenate(batches)
     index = faiss.IndexFlatL2(vectors.shape[1])
     index.add(vectors)
     return index, chunks

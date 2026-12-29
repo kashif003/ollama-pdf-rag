@@ -1,9 +1,12 @@
 # Streamlit chat frontend. Run with: uv run streamlit run app/streamlit_app.py
+from contextlib import closing
+
 import ollama
 import streamlit as st
 from pypdf.errors import DependencyError, PyPdfError
 
 from pdf_rag import library
+from pdf_rag.background import run_in_background
 from pdf_rag.config import CHAT_MODEL, EMBED_MODEL
 from pdf_rag.generation import stream_answer
 from pdf_rag.indexing import create_index, load_index
@@ -36,6 +39,53 @@ def show_sources(sources):
         for chunk in sources:
             st.markdown(f"**Page {chunk['page_number']}**")
             st.text(" ".join(chunk["sentences"]))
+
+
+def show_message(message):
+    st.markdown(message["content"])
+    if message.get("stopped"):
+        st.caption("Response stopped.")
+    if message["content"] and message.get("sources"):
+        show_sources(message["sources"])
+
+
+def find_answer(query, index, chunks):
+    """Yield the source chunks, then the answer piece by piece."""
+    sources = retrieve(query, index, chunks)
+    yield sources
+    yield from stream_answer(query, sources)
+
+
+def write_answer(query, index, chunks):
+    """Write the answer to the page as it arrives, with a button to stop it."""
+    # Clicking Stop makes Streamlit abandon this run and start a new one. The
+    # message is stored first, and counts as stopped until it is complete, so
+    # that the new run shows whatever had been written.
+    message = {"role": "assistant", "content": "", "stopped": True}
+    st.session_state.messages.append(message)
+
+    answer_area = st.empty()
+    stop_area = st.empty()
+    stop_area.button("Stop", icon=":material/stop_circle:")
+
+    with closing(run_in_background(find_answer(query, index, chunks))) as events:
+        with answer_area.container(), st.spinner("Thinking...", show_time=True):
+            tick = st.empty()
+            for event in events:
+                tick.empty()  # Streamlit only notices a click when it is called.
+                if isinstance(event, list):
+                    message["sources"] = event
+                elif event:
+                    message["content"] = event
+                    break
+        for event in events:
+            message["content"] += event or ""
+            answer_area.markdown(message["content"] + " ▌")
+
+    message["stopped"] = False
+    stop_area.empty()
+    with answer_area.container():
+        show_message(message)
 
 
 def describe_choice(choice):
@@ -154,24 +204,17 @@ elif upload and st.session_state.get("skipped_file") != upload.file_id:
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
-        st.markdown(message["content"])
-        if message.get("sources"):
-            show_sources(message["sources"])
+        show_message(message)
 
 if query := st.chat_input("Ask a question about the document"):
-    st.session_state.messages.append({"role": "user", "content": query})
+    question = {"role": "user", "content": query}
+    st.session_state.messages.append(question)
     with st.chat_message("user"):
-        st.markdown(query)
+        show_message(question)
 
     with st.chat_message("assistant"):
         try:
-            with st.spinner("Searching the document..."):
-                sources = retrieve(query, index, chunks)
-            answer = st.write_stream(stream_answer(query, sources))
+            write_answer(query, index, chunks)
         except (ConnectionError, ollama.ResponseError) as e:
+            st.session_state.messages.pop()
             show_ollama_error(e)
-        else:
-            show_sources(sources)
-            st.session_state.messages.append(
-                {"role": "assistant", "content": answer, "sources": sources}
-            )

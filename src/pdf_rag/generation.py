@@ -1,6 +1,7 @@
 """Generate answers with the Ollama chat model."""
 
 from collections.abc import Iterator
+from contextlib import closing
 
 import ollama
 
@@ -18,5 +19,7 @@ def stream_answer(question: str, chunks: list[dict]) -> Iterator[str]:
         ],
         stream=True,
     )
-    for part in stream:
-        yield part["message"]["content"]
+    # Closing the stream early makes Ollama stop generating.
+    with closing(stream):
+        for part in stream:
+            yield part["message"]["content"]

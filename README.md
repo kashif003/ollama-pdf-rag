@@ -28,6 +28,7 @@ Answer with source pages (command line or Streamlit)
 │   ├── index/               # Generated FAISS index and chunk metadata
 │   └── library/             # Embeddings saved from the web frontend (not in Git)
 ├── src/pdf_rag/
+│   ├── background.py        # Keep the app responsive during slow work
 │   ├── config.py            # Paths, model names and settings
 │   ├── ingestion.py         # PDF → chunks
 │   ├── embeddings.py        # Text → vectors

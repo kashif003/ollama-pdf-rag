@@ -5,6 +5,5 @@ faiss-cpu
 pypdf 
 streamlit
 langchain-docling
-spcay
 nltk
 transformers

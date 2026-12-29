@@ -18,7 +18,7 @@ embeddings/chunks.index + embeddings/chunk_metadata.pkl   (saved to disk)
         ▼
 src/main.py
         │  embeds the user's question the same way
-        │  FAISS similarity search (k=3) retrieves the closest chunks
+        │  FAISS similarity search (k=2) retrieves the closest chunks
         │  src/utils.py builds a context-grounded prompt
         │  Ollama "smollm" answers using only the retrieved context
         ▼
@@ -37,7 +37,9 @@ Local_agent/
 ├── src/
 │   ├── inject.py                # PDF loading, cleaning, and chunking (Injector class)
 │   ├── embedd.py                # Builds embeddings + FAISS index from chunks
-│   ├── main.py                  # Runs a query end-to-end: embed → retrieve → generate
+│   ├── rag.py                   # Shared logic: load index → retrieve → generate
+│   ├── main.py                  # Command-line entry point
+│   ├── app.py                   # Streamlit chat frontend
 │   └── utils.py                 # Prompt-building helper
 └── requirements.txt
 ```
@@ -53,7 +55,7 @@ Local_agent/
   - `pypdf`
   - `nltk`
   - `transformers`
-  - `streamlit` (listed as a dependency; not yet used by the current scripts)
+  - `streamlit` (web frontend)
 
 ## Getting started
 
@@ -77,5 +79,9 @@ Local_agent/
    python main.py
    ```
    Edit the `query` string at the top of `main.py` to ask a different question about the document.
+5. **Or use the web frontend** (from the repository root, with Ollama running)
+   ```bash
+   streamlit run src/app.py
+   ```
 al-purpose document Q&A tool.
 - `requirements.txt` doesn't pin versions, which can cause reproducibility issues later.

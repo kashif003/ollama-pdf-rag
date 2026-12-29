@@ -37,15 +37,15 @@ Answer with source pages (command line or Streamlit)
 │   └── cli.py               # `pdf-rag` command
 ├── tests/
 ├── pyproject.toml           # Dependencies and tool settings
-└── requirements.txt         # Installs the project from pyproject.toml
+└── uv.lock                  # Exact dependency versions
 ```
 
 ## Getting started
 
-Requires Python 3.10+ and [Ollama](https://ollama.com) installed and running. Run everything from the repository root.
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Ollama](https://ollama.com), with Ollama running. uv installs a suitable Python version if you don't have one. Run everything from the repository root.
 
 ```bash
-pip install -r requirements.txt
+uv sync
 ollama pull nomic-embed-text
 ollama pull smollm
 ```
@@ -53,19 +53,19 @@ ollama pull smollm
 Start the web frontend:
 
 ```bash
-streamlit run app/streamlit_app.py
+uv run streamlit run app/streamlit_app.py
 ```
 
 Or ask from the command line:
 
 ```bash
-pdf-rag ask "Who are the Eloi?"
+uv run pdf-rag ask "Who are the Eloi?"
 ```
 
 An index for *The Time Machine* is included. To use another PDF, build a new one (this replaces the existing index):
 
 ```bash
-pdf-rag index path/to/document.pdf
+uv run pdf-rag index path/to/document.pdf
 ```
 
 ## Configuration
@@ -84,6 +84,13 @@ Rebuild the index after changing the embedding model.
 ## Development
 
 ```bash
-pip install -e ".[dev]"
-pytest
+uv run pytest
+uv run ruff check .
+```
+
+Add or remove a dependency (this updates `pyproject.toml` and `uv.lock`):
+
+```bash
+uv add <package>
+uv remove <package>
 ```

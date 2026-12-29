@@ -1,9 +1,2 @@
-langchain 
-langchain-community 
-langchain-ollama 
-faiss-cpu 
-pypdf 
-streamlit
-langchain-docling
-nltk
-transformers
+# Dependencies are declared in pyproject.toml.
+-e .

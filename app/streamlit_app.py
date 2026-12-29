@@ -1,12 +1,15 @@
-# Streamlit chat frontend. Run with: streamlit run src/app.py
+# Streamlit chat frontend. Run with: streamlit run app/streamlit_app.py
 import ollama
 import streamlit as st
 
-from rag import CHAT_MODEL, EMBED_MODEL, load_index, retrieve, stream_answer
+from pdf_rag.config import CHAT_MODEL, EMBED_MODEL
+from pdf_rag.generation import stream_answer
+from pdf_rag.indexing import load_index
+from pdf_rag.retrieval import retrieve
 
 st.set_page_config(page_title="PDF Q&A", page_icon="📄")
 st.title("📄 Ask the PDF")
-st.caption("Ask about *The Time Machine*. Everything runs locally with Ollama.")
+st.caption("Ask questions about the indexed document. Everything runs locally with Ollama.")
 
 get_index = st.cache_resource(load_index)
 
